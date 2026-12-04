@@ -5,17 +5,30 @@
         "description": "Enter the API connection details to track your baby's events and status.",
         "data": {
           "api_url": "API Server URL",
-          "baby_id": "Unique Baby ID"
+          "baby_id": "Unique Baby ID",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "api_key": "Value of HOME_ASSISTANT_API_KEY on the Baby Link server. Sent as the X-API-Key header."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Baby Link",
+        "description": "The Baby Link API rejected the API key for {name}. Enter the current key.",
+        "data": {
+          "api_key": "API key"
         }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to the API server. Check the URL and ensure the service is online.",
-      "invalid_auth": "Invalid authentication credentials or unauthorized Baby ID.",
+      "invalid_auth": "The API key was rejected by the server.",
+      "baby_not_found": "The server does not know this Baby ID.",
       "unknown": "An unexpected error occurred while processing the request."
     },
     "abort": {
-      "already_configured": "This Baby ID is already configured in Home Assistant."
+      "already_configured": "This Baby ID is already configured in Home Assistant.",
+      "reauth_successful": "Re-authentication was successful."
     }
   }
 }
