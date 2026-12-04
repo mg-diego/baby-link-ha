@@ -30,5 +30,33 @@
       "already_configured": "This Baby ID is already configured in Home Assistant.",
       "reauth_successful": "Re-authentication was successful."
     }
+  },
+  "entity": {
+    "sensor": {
+      "sleep_state": {
+        "name": "Sleep State",
+        "state": {
+          "awake": "Awake",
+          "nap": "Nap",
+          "night": "Night",
+          "night_waking": "Night waking"
+        }
+      },
+      "last_fell_asleep": {
+        "name": "Last Fell Asleep"
+      },
+      "last_woke_up": {
+        "name": "Last Woke Up"
+      },
+      "next_bedtime": {
+        "name": "Next Bedtime"
+      },
+      "next_nap": {
+        "name": "Next Nap"
+      },
+      "next_wake": {
+        "name": "Next Wake"
+      }
+    }
   }
 }

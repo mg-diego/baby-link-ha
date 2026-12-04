@@ -30,5 +30,33 @@
       "already_configured": "Este ID de bebé ya está configurado en Home Assistant.",
       "reauth_successful": "Autenticación actualizada correctamente."
     }
+  },
+  "entity": {
+    "sensor": {
+      "sleep_state": {
+        "name": "Estado de sueño",
+        "state": {
+          "awake": "Despierta",
+          "nap": "Siesta",
+          "night": "Noche",
+          "night_waking": "Despertar nocturno"
+        }
+      },
+      "last_fell_asleep": {
+        "name": "Se durmió"
+      },
+      "last_woke_up": {
+        "name": "Se despertó"
+      },
+      "next_bedtime": {
+        "name": "Próxima hora de dormir"
+      },
+      "next_nap": {
+        "name": "Próxima siesta"
+      },
+      "next_wake": {
+        "name": "Próximo despertar"
+      }
+    }
   }
 }
