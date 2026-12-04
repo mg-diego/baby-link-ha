@@ -1,57 +1,72 @@
 """Config flow for Baby Link integration."""
 from __future__ import annotations
 
-import asyncio
+from collections.abc import Mapping
 import logging
 from typing import Any
 
-import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResult
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
-from .const import CONF_API_URL, CONF_BABY_ID, DOMAIN
+from .api import BabyNotFound, CannotConnect, InvalidAuth, async_fetch_summary
+from .const import (
+    CONF_API_KEY,
+    CONF_API_URL,
+    CONF_BABY_ID,
+    DEFAULT_API_URL,
+    DEFAULT_NAME,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
+PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required(
-            CONF_API_URL, default="https://baby-link-production.up.railway.app"
-        ): str,
+        vol.Required(CONF_API_URL, default=DEFAULT_API_URL): str,
         vol.Required(CONF_BABY_ID): str,
+        vol.Required(CONF_API_KEY): PASSWORD_SELECTOR,
     }
 )
 
+STEP_REAUTH_DATA_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): PASSWORD_SELECTOR})
 
-async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
-    """Validate the user input allows us to connect.
 
-    Data has the keys from STEP_USER_DATA_SCHEMA with values provided by the user.
-    """
+async def validate_input(hass: HomeAssistant, data: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate that the URL, baby ID and API key work against the API."""
     session = async_get_clientsession(hass)
-    base_url = data[CONF_API_URL].rstrip("/")
-    url = f"{base_url}/events/last/{data[CONF_BABY_ID]}"
+    result = await async_fetch_summary(
+        session, data[CONF_API_URL], data[CONF_BABY_ID], data[CONF_API_KEY]
+    )
+    name = result.get("name") if isinstance(result, dict) else None
+    return {"title": name or DEFAULT_NAME}
 
+
+async def _errors_for(hass: HomeAssistant, data: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, Any] | None]:
+    """Run validation and map failures to form error keys."""
     try:
-        async with session.get(url, timeout=10) as response:
-            if response.status in (401, 403):
-                raise InvalidAuth
-            if response.status != 200:
-                _LOGGER.error("API returned status code %s", response.status)
-                raise CannotConnect
-
-            result = await response.json()
-    except (asyncio.TimeoutError, aiohttp.ClientError) as err:
+        info = await validate_input(hass, data)
+    except InvalidAuth:
+        return {"base": "invalid_auth"}, None
+    except BabyNotFound:
+        return {"base": "baby_not_found"}, None
+    except CannotConnect as err:
         _LOGGER.error("Failed to connect to Baby Link API: %s", err)
-        raise CannotConnect from err
-
-    # Ensure the name falls back to a default if the API doesn't return one
-    return {"title": result.get("name", "Baby Link")}
+        return {"base": "cannot_connect"}, None
+    except Exception:  # pylint: disable=broad-except
+        _LOGGER.exception("Unexpected exception")
+        return {"base": "unknown"}, None
+    return {}, info
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -61,7 +76,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
 
@@ -70,31 +85,42 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(user_input[CONF_BABY_ID])
             self._abort_if_unique_id_configured()
 
-            try:
-                info = await validate_input(self.hass, user_input)
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except InvalidAuth:
-                errors["base"] = "invalid_auth"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
-                return self.async_create_entry(
-                    title=info["title"],
-                    data=user_input,
-                )
+            errors, info = await _errors_for(self.hass, user_input)
+            if info is not None:
+                return self.async_create_entry(title=info["title"], data=user_input)
 
         return self.async_show_form(
             step_id="user",
-            data_schema=STEP_USER_DATA_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_USER_DATA_SCHEMA, user_input
+            ),
             errors=errors,
         )
 
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Start re-authentication when the API rejects the key."""
+        return await self.async_step_reauth_confirm()
 
-class CannotConnect(HomeAssistantError):
-    """Error to indicate we cannot connect."""
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for a new API key and keep the existing entry and entities."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
 
+        if user_input is not None:
+            data = {**entry.data, CONF_API_KEY: user_input[CONF_API_KEY]}
+            errors, info = await _errors_for(self.hass, data)
+            if info is not None:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_API_KEY: user_input[CONF_API_KEY]}
+                )
 
-class InvalidAuth(HomeAssistantError):
-    """Error to indicate there is invalid auth."""
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=STEP_REAUTH_DATA_SCHEMA,
+            description_placeholders={"name": entry.title},
+            errors=errors,
+        )

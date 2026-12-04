@@ -1,0 +1,34 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Introduce los datos de conexión con la API para seguir los eventos y el estado del bebé.",
+        "data": {
+          "api_url": "URL del servidor",
+          "baby_id": "ID del bebé",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "api_key": "Valor de HOME_ASSISTANT_API_KEY en el servidor de Baby Link. Se envía en la cabecera X-API-Key."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Volver a autenticar Baby Link",
+        "description": "La API de Baby Link ha rechazado la API key de {name}. Introduce la clave actual.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se pudo conectar con el servidor. Revisa la URL y que el servicio esté en marcha.",
+      "invalid_auth": "El servidor ha rechazado la API key.",
+      "baby_not_found": "El servidor no conoce este ID de bebé.",
+      "unknown": "Error inesperado al procesar la petición."
+    },
+    "abort": {
+      "already_configured": "Este ID de bebé ya está configurado en Home Assistant.",
+      "reauth_successful": "Autenticación actualizada correctamente."
+    }
+  }
+}
